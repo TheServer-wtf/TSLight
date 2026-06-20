@@ -37,6 +37,11 @@ public class TSLightCommand implements TabExecutor {
             return false;
         }
         if(!setupData.containsKey(player.getUniqueId())){
+            if(args[0].equalsIgnoreCase("reload")){
+                plugin.reload();
+                player.sendMessage("Successfully reloaded!");
+                return true;
+            }
             if(!args[0].equalsIgnoreCase("setup"))
                 return true;
             setupData.put(player.getUniqueId(), new SetupData());
@@ -65,7 +70,7 @@ public class TSLightCommand implements TabExecutor {
                         case ON, BOTH -> player.sendMessage("Step 2: What time do you want the lights to turn ON?");
                         case OFF -> player.sendMessage("Step 2: What time do you want the lights to turn OFF?");
                     }
-                    player.sendMessage("Valid values include %s and any number between 0 and 24000".formatted(String.join(", ", Arrays.stream(Times.values()).map(Enum::name).toList())));
+                    player.sendMessage("Valid values include %s and any number between 0 and 24000".formatted(String.join(", ", Arrays.stream(Times.values()).map(Enum::name).map(String::toLowerCase).toList())));
                 } else {
                     player.sendMessage("Invalid mode (%s) provided!".formatted(args[0]));
                 }
@@ -92,7 +97,7 @@ public class TSLightCommand implements TabExecutor {
                         }
                         case BOTH -> {
                             data.timeOn = time;
-                            player.sendMessage("Step 3: When do you want the light to turn off?");
+                            player.sendMessage("Step 3: When do you want the light to turn OFF?");
                         }
                     }
                 }
@@ -112,7 +117,7 @@ public class TSLightCommand implements TabExecutor {
                         case ON, BOTH -> data.timeOff = time;
                         case OFF -> data.timeOn = time;
                     }
-                    player.sendMessage("Step 4: Enter min and max coordinates or use world edit to make a selection!");
+                    player.sendMessage("Step 4: Enter min and max coordinates [x1 y1 z1 x2 y2 z2] or use world edit to make a selection!");
                 }
             }
             case 3 -> {
@@ -126,22 +131,22 @@ public class TSLightCommand implements TabExecutor {
                         Region r = w.getSelection(w.getSelectionWorld());
                         finishSetup(player, data, toVector(r.getMinimumPoint().toVector3()), toVector(r.getMaximumPoint().toVector3()));
                     } catch (IncompleteRegionException e) {
-                        player.sendMessage("You must make a world edit selection to use this option, or provide two valid coordinates!");
+                        player.sendMessage("You must make a world edit selection to use this option, or provide two valid coordinates [x1 y1 z1 x2 y2 z2]!");
+                    }
+                } else {
+                    if(args.length < 6) {
+                        player.sendMessage("Invalid number of arguments! Expected 6, only got %d".formatted(args.length));
                         break;
                     }
+                    List<Integer> coords = Arrays.stream(args).map(this::toNumber).toList();
+                    if (coords.contains(null)) {
+                        player.sendMessage("Invalid coordinates (%s) entered!".formatted(String.join(" ", args)));
+                        break;
+                    }
+                    finishSetup(player, data,
+                            new Vector(coords.get(0), coords.get(1), coords.get(2)),
+                            new Vector(coords.get(3), coords.get(4), coords.get(5)));
                 }
-                if(!args[0].equalsIgnoreCase("finished") && args.length < 6) {
-                    player.sendMessage("Invalid number of arguments! Expected 6, only got %d".formatted(args.length));
-                    break;
-                }
-                List<Integer> coords = Arrays.stream(args).map(this::toNumber).toList();
-                if (coords.contains(null)) {
-                    player.sendMessage("Invalid coordinates (%s) entered!".formatted(String.join(" ", args)));
-                    break;
-                }
-                finishSetup(player, data,
-                        new Vector(coords.get(0), coords.get(1), coords.get(2)),
-                        new Vector(coords.get(3), coords.get(4), coords.get(5)));
             }
         }
         return true;
@@ -179,10 +184,10 @@ public class TSLightCommand implements TabExecutor {
         if (setupData.containsKey(player.getUniqueId())){
             SetupData data = setupData.get(player.getUniqueId());
             switch (data.currentStep){
-                case 0 -> tabs.addAll(Arrays.stream(LightMode.values()).map(Enum::name).toList());
+                case 0 -> tabs.addAll(Arrays.stream(LightMode.values()).map(Enum::name).map(String::toLowerCase).toList());
                 case 1, 2 -> {
                     tabs.add(String.valueOf(Times.getWorldTime(player.getWorld())));
-                    tabs.addAll(Arrays.stream(Times.values()).map(Enum::name).toList());
+                    tabs.addAll(Arrays.stream(Times.values()).map(Enum::name).map(String::toLowerCase).toList());
                 }
                 case 3 -> {
                     if(args.length <= 1)
@@ -192,7 +197,10 @@ public class TSLightCommand implements TabExecutor {
             if (args.length <= 1)
                 tabs.add("exit");
         } else {
-            tabs.add("setup");
+            tabs.addAll(List.of(
+                    "setup",
+                    "reload"
+            ));
         }
         return tabs;
     }

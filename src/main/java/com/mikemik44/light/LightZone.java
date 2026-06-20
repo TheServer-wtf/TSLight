@@ -65,8 +65,11 @@ public class LightZone {
 									|| sel.getBlockData() instanceof Light)
 					&& !(sel.getType().equals(Material.REDSTONE) || sel.getType().equals(Material.REDSTONE_TORCH)
 							|| sel.getType().equals(Material.TORCH) || sel.getType().name().toLowerCase().contains("candle"))) {
+						byte level = sel.getLightLevel();
+						if(sel.getBlockData() instanceof Light light)
+							level = (byte) light.getLevel();
 						Location location = sel.getLocation();
-						lightBlocks.add(new LightBlock(location.getBlockX(), location.getBlockY(), location.getBlockZ(), sel.getLightLevel()));
+						lightBlocks.add(new LightBlock(location.getBlockX(), location.getBlockY(), location.getBlockZ(), level));
 					}
 				}
 			}

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.logging.Logger;
 
 import com.google.gson.GsonBuilder;
 import org.bukkit.Bukkit;
@@ -26,6 +27,7 @@ public class TSLight extends JavaPlugin implements Listener {
 	private int usedLightZoneIDS = 0;
 	private final ArrayList<LightZone> allLightZones = new ArrayList<>();
 	private static Gson gson;
+	private static JavaPlugin plugin;
 
 	public static String getPluginDir() {
 		return pluginDir;
@@ -33,6 +35,10 @@ public class TSLight extends JavaPlugin implements Listener {
 
 	public static Gson getGson() {
 		return gson;
+	}
+
+	public static Logger getLog() {
+		return plugin.getLogger();
 	}
 
 	private final Map<String, Long> missingWorldWarning = new HashMap<>();
@@ -43,6 +49,7 @@ public class TSLight extends JavaPlugin implements Listener {
 		GsonBuilder builder = new GsonBuilder();
 		gson = builder.create();
 		pluginDir = getDataFolder().getPath();
+		plugin = this;
 		File checkDir = new File(pluginDir);
 		if (!checkDir.isDirectory()) {
 			checkDir.mkdirs();
@@ -79,10 +86,14 @@ public class TSLight extends JavaPlugin implements Listener {
 				}
                 missingWorldWarning.remove(lz.getWorldName());
 				if (!w.getPlayers().isEmpty()) {
-					int timeOn = lz.timeOn;
-					int timeOff = lz.timeOff;
 					long time = Times.getWorldTime(w);
-					runLightUpdate(lz, w, (time >= timeOff && time <= timeOn));
+					boolean isOnMode;
+					if (lz.timeOn <= lz.timeOff) {
+						isOnMode = (time >= lz.timeOn && time <= lz.timeOff);
+					} else {
+						isOnMode = (time >= lz.timeOn || time <= lz.timeOff);
+					}
+					runLightUpdate(lz, w, !isOnMode);
 				}
 
 			}
@@ -95,7 +106,7 @@ public class TSLight extends JavaPlugin implements Listener {
 			LightBlock v = lz.getLightBlocks().get(k);
 			Block b = w.getBlockAt(v.x, v.y, v.z);
 			if (validType(b)) {
-				byte dp = (byte) (isOnMode ? 0 : 15);
+				byte dp = (byte) (isOnMode ? 0 : lz.getLightLevel(k));
 				setLightLevel(b, switch (lz.mode) {
                     case ON -> isOnMode ? lz.getLightLevel(k) : dp;
                     case OFF -> isOnMode ? dp : lz.getLightLevel(k);
@@ -171,6 +182,11 @@ public class TSLight extends JavaPlugin implements Listener {
 
 	public void addLightZone(LightZone lz) {
 		allLightZones.add(lz);
+	}
+
+	public void reload() {
+		allLightZones.clear();
+		loadLightZones();
 	}
 
 }
