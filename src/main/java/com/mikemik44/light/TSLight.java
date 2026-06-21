@@ -93,7 +93,7 @@ public class TSLight extends JavaPlugin implements Listener {
 					} else {
 						isOnMode = (time >= lz.timeOn || time <= lz.timeOff);
 					}
-					runLightUpdate(lz, w, !isOnMode);
+					runLightUpdate(lz, w, isOnMode);
 				}
 
 			}
@@ -106,11 +106,10 @@ public class TSLight extends JavaPlugin implements Listener {
 			LightBlock v = lz.getLightBlocks().get(k);
 			Block b = w.getBlockAt(v.x, v.y, v.z);
 			if (validType(b)) {
-				byte dp = (byte) (isOnMode ? 0 : lz.getLightLevel(k));
-				setLightLevel(b, switch (lz.mode) {
-                    case ON -> isOnMode ? lz.getLightLevel(k) : dp;
-                    case OFF -> isOnMode ? dp : lz.getLightLevel(k);
-                    case BOTH -> dp;
+				setLightLevel(b, (byte) switch (lz.mode) {
+                    case ON -> isOnMode ? 15 : lz.getLightLevel(k);
+                    case OFF -> isOnMode ? lz.getLightLevel(k) : 0;
+                    case BOTH -> isOnMode ? 0 : 15;
                 });
 			} else {
 				lz.removeLight(k);
@@ -125,18 +124,18 @@ public class TSLight extends JavaPlugin implements Listener {
     }
 
 	private void setLightLevel(final Block block, final byte level) {
-		if (block.getLightLevel() == level) {
-			return;
+		if (block.getBlockData() instanceof Light light) {
+			if(light.getLevel() == level)
+				return;
+			light.setLevel(level);
+			block.setBlockData(light, false);
+		} else if (block.getBlockData() instanceof Lightable lightable) {
+			boolean lit = level != 0;
+			if(lightable.isLit() == lit)
+				return;
+			lightable.setLit(lit);
+			block.setBlockData(lightable, false);
 		}
-		Bukkit.getScheduler().runTask(this, () -> {
-			if (block.getBlockData() instanceof Light light) {
-				light.setLevel(level);
-				block.setBlockData(light, false);
-			} else if (block.getBlockData() instanceof Lightable lightable) {
-				lightable.setLit(level != 0);
-				block.setBlockData(lightable, false);
-			}
-		});
 	}
 
 	@Override

@@ -12,6 +12,7 @@ import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.math.Vector3;
 import com.sk89q.worldedit.regions.Region;
+import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -46,11 +47,9 @@ public class TSLightCommand implements TabExecutor {
                 return true;
             setupData.put(player.getUniqueId(), new SetupData());
             player.sendMessage("- Entering LightZone setup mode -");
-            player.sendMessage("Step 1: Please enter either \"on\", \"off\", or \"both\" as the first argument to this command!");
-            player.sendMessage("\"on\" means it will be fully turned on when the given on time has been reached but will revert to normal state when the off time is reached.");
-            player.sendMessage("\"off\" means it will turn off when the off time is reached, but will return to normal state when the on time is reached!");
-            player.sendMessage("Finally \"both\" means it will be fully on while its in the on time, but will be fully off when in the off time! (For example if on time is 6000 and off time is 12000 anything between these is turned on, outside of these is turned off)");
-            player.sendMessage("- To cancel this setup at any time, please type \"exit\" as the first argument -");
+            player.sendMessage("Step 1: Please enter '<mode> <onTime> <offTime>' in this order as the arguments to this command!");
+            player.sendMessage("For help, type in '/tslight help'");
+            player.sendMessage("- To cancel this setup at any time, type in \"exit\" as the first argument -");
             return true;
         }
         if(args[0].equalsIgnoreCase("exit")){
@@ -62,66 +61,53 @@ public class TSLightCommand implements TabExecutor {
         SetupData data = setupData.get(player.getUniqueId());
         switch (data.currentStep){
             case 0 -> {
-                LightMode mode = LightMode.fromString(args[0]);
-                if(mode != null){
-                    data.mode = mode;
-                    data.currentStep++;
-                    switch (mode) {
-                        case ON, BOTH -> player.sendMessage("Step 2: What time do you want the lights to turn ON?");
-                        case OFF -> player.sendMessage("Step 2: What time do you want the lights to turn OFF?");
-                    }
-                    player.sendMessage("Valid values include %s and any number between 0 and 24000".formatted(String.join(", ", Arrays.stream(Times.values()).map(Enum::name).map(String::toLowerCase).toList())));
-                } else {
-                    player.sendMessage("Invalid mode (%s) provided!".formatted(args[0]));
+                if(args[0].equalsIgnoreCase("help")) {
+                    player.sendMessage("Available modes:");
+                    player.sendMessage("- \"on\" means it will be fully turned on (light level 15) when the given on time has been reached but will revert to normal state when the off time is reached.");
+                    player.sendMessage("- \"off\" means it will turn off (light level 0) when the off time is reached, but will return to normal state when the on time is reached!");
+                    player.sendMessage("- \"both\" means it will be fully on (light level 15) while its in the on time, but will be fully off (light level 0) when in the off time! (For example if on time is 6000 and off time is 12000 anything between these is turned on, outside of these is turned off)");
+                    player.sendMessage("For the times, valid values include %s and any number between 0 and 24000".formatted(String.join(", ", Arrays.stream(Times.values()).map(t -> t.name().toLowerCase() + " (" + t.getTime() + ")").toList())));
+                    player.sendMessage("Time values not between those numbers will be converted to fit inside those bounds.");
+                    return true;
                 }
+                LightMode mode = LightMode.fromString(args[0]);
+                if(mode == null) {
+                    player.sendMessage("Invalid mode (%s) provided!".formatted(args[0]));
+                    break;
+                }
+                int onTime;
+                if(args[1].matches("[0-9]+")){
+                    onTime = (int) Times.normalize(Integer.parseInt(args[1]));
+                } else {
+                    onTime = (int) Times.convertFromTimeToDay(args[1]);
+                }
+                if(onTime < 0) {
+                    player.sendMessage("Invalid ON time (%s) provided!".formatted(args[1]));
+                    break;
+                }
+                int offTime;
+                if(args[2].matches("[0-9]+")){
+                    offTime = (int) Times.normalize(Integer.parseInt(args[2]));
+                } else {
+                    offTime = (int) Times.convertFromTimeToDay(args[2]);
+                }
+                if(offTime < 0) {
+                    player.sendMessage("Invalid OFF time (%s) provided!".formatted(args[2]));
+                    break;
+                }
+                data.mode = mode;
+                data.timeOn = onTime;
+                data.timeOff = offTime;
+                data.currentStep++;
+                player.sendMessage("Mode set to \""+data.mode.name()+"\"");
+                player.sendMessage("ON time set to \""+data.timeOn+"\"");
+                player.sendMessage("OFF time set to \""+data.timeOff+"\"");
+                player.sendMessage("- Current values stored, to return here, type in 'back' as the first argument -");
+                player.sendMessage("Step 2: Enter min and max coordinates [x1 y1 z1 x2 y2 z2] or use WorldEdit to make a selection!");
+                player.sendMessage("If you use WorldEdit, type in 'finish' as the first argument to finish the selection and save the LightZone!");
             }
             case 1 -> {
-                int time = -1;
-                if(args[0].matches("[0-9]+")){
-                    time = (int) Times.normalize(Integer.parseInt(args[0]));
-                } else {
-                    time = (int) Times.convertFromTimeToDay(args[0]);
-                }
-                if(time < 0)
-                    player.sendMessage("Invalid time (%s) provided!".formatted(args[0]));
-                else {
-                    data.currentStep++;
-                    switch (data.mode){
-                        case ON -> {
-                            data.timeOn = time;
-                            player.sendMessage("Step 3: When do you want to have it return to default light value?");
-                        }
-                        case OFF -> {
-                            data.timeOff = time;
-                            player.sendMessage("Step 3: When do you want to have it return to default light value?");
-                        }
-                        case BOTH -> {
-                            data.timeOn = time;
-                            player.sendMessage("Step 3: When do you want the light to turn OFF?");
-                        }
-                    }
-                }
-            }
-            case 2 -> {
-                int time = -1;
-                if(args[0].matches("[0-9]+")){
-                    time = (int) Times.normalize(Integer.parseInt(args[0]));
-                } else {
-                    time = (int) Times.convertFromTimeToDay(args[0]);
-                }
-                if(time < 0)
-                    player.sendMessage("Invalid time (%s) provided!".formatted(args[0]));
-                else {
-                    data.currentStep++;
-                    switch (data.mode){
-                        case ON, BOTH -> data.timeOff = time;
-                        case OFF -> data.timeOn = time;
-                    }
-                    player.sendMessage("Step 4: Enter min and max coordinates [x1 y1 z1 x2 y2 z2] or use world edit to make a selection!");
-                }
-            }
-            case 3 -> {
-                if(args[0].equalsIgnoreCase("finished")){
+                if(args[0].equalsIgnoreCase("finish")){
                     com.sk89q.worldedit.entity.Player wep = BukkitAdapter.adapt(player);
                     LocalSession w = WorldEdit.getInstance().getSessionManager().get(wep);
                     try {
@@ -134,6 +120,14 @@ public class TSLightCommand implements TabExecutor {
                         player.sendMessage("You must make a world edit selection to use this option, or provide two valid coordinates [x1 y1 z1 x2 y2 z2]!");
                     }
                 } else {
+                    if (args[0].equalsIgnoreCase("back")) {
+                        data.mode = null;
+                        data.timeOn = -1;
+                        data.timeOff = -1;
+                        data.currentStep = 0;
+                        player.sendMessage("Returning to the previous step, all stored values have been discarded!");
+                        break;
+                    }
                     if(args.length < 6) {
                         player.sendMessage("Invalid number of arguments! Expected 6, only got %d".formatted(args.length));
                         break;
@@ -183,19 +177,38 @@ public class TSLightCommand implements TabExecutor {
         ArrayList<String> tabs = new ArrayList<>();
         if (setupData.containsKey(player.getUniqueId())){
             SetupData data = setupData.get(player.getUniqueId());
-            switch (data.currentStep){
-                case 0 -> tabs.addAll(Arrays.stream(LightMode.values()).map(Enum::name).map(String::toLowerCase).toList());
-                case 1, 2 -> {
-                    tabs.add(String.valueOf(Times.getWorldTime(player.getWorld())));
-                    tabs.addAll(Arrays.stream(Times.values()).map(Enum::name).map(String::toLowerCase).toList());
+            if(data.currentStep == 0) {
+                switch (args.length){
+                    case 0, 1 -> {
+                        tabs.addAll(List.of(
+                                "exit",
+                                "help"
+                        ));
+                        tabs.addAll(Arrays.stream(LightMode.values()).map(Enum::name).map(String::toLowerCase).toList());
+                    }
+                    case 2, 3 -> {
+                        if(args[0].equalsIgnoreCase("exit") || args[0].equalsIgnoreCase("help")) {
+                            break;
+                        }
+                        tabs.add(String.valueOf(Times.getWorldTime(player.getWorld())));
+                        tabs.addAll(Arrays.stream(Times.values()).map(Enum::name).map(String::toLowerCase).toList());
+                    }
                 }
-                case 3 -> {
-                    if(args.length <= 1)
-                        tabs.add("finished");
+            } else {
+                if(args.length <= 1) {
+                    tabs.addAll(List.of(
+                            "finish",
+                            "back",
+                            "exit"
+                    ));
+                }
+                Location l = player.getLocation();
+                switch (args.length) {
+                    case 1, 4 -> tabs.add(String.valueOf(l.getBlockX()));
+                    case 2, 5 -> tabs.add(String.valueOf(l.getBlockY()));
+                    case 3, 6 -> tabs.add(String.valueOf(l.getBlockZ()));
                 }
             }
-            if (args.length <= 1)
-                tabs.add("exit");
         } else {
             tabs.addAll(List.of(
                     "setup",
