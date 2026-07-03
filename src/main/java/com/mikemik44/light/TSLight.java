@@ -109,7 +109,7 @@ public class TSLight extends JavaPlugin implements Listener {
 				setLightLevel(b, (byte) switch (lz.mode) {
                     case ON -> isOnMode ? 15 : lz.getLightLevel(k);
                     case OFF -> isOnMode ? lz.getLightLevel(k) : 0;
-                    case BOTH -> isOnMode ? 0 : 15;
+                    case BOTH -> isOnMode ? 15 : 0;
                 });
 			} else {
 				lz.removeLight(k);
