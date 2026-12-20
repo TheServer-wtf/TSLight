@@ -58,7 +58,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 		loadLightZones();
 		getServer().getPluginManager().registerEvents(this, this);
 		getCommand("tslight").setExecutor(new TSLightCommand(this));
-		Bukkit.getScheduler().scheduleAsyncRepeatingTask(this, () -> {
+		new RealTimer(this).every(1000, () -> {
 			if (allLightZones.isEmpty()) {
 				return;
 			}
@@ -76,7 +76,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 					}
 				}
 				World w = getServer().getWorld(lz.getWorldName());
-				if (!w.getPlayers().isEmpty()) {
+				if (w != null && !w.getPlayers().isEmpty()) {
 					int timeOn = lz.timeOn;
 					int timeOff = lz.timeOff;
 					long time = Times.getWorldTime(w);
@@ -84,6 +84,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 						if (time >= timeOff && time <= timeOn) {
 							for (int k = lz.getLightBlocks().size() - 1; k >= 0; k--) {
 								Integer[] v = lz.getLightBlocks().get(k);
+								if (!w.isChunkLoaded(v[0] >> 4, v[2] >> 4)) continue;
 								Block b = w.getBlockAt(v[0], v[1], v[2]);
 								if (validType(b)) {
 									byte dp = 0;
@@ -103,6 +104,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 						} else {
 							for (int k = lz.getLightBlocks().size() - 1; k >= 0; k--) {
 								Integer[] v = lz.getLightBlocks().get(k);
+								if (!w.isChunkLoaded(v[0] >> 4, v[2] >> 4)) continue;
 								Block b = w.getBlockAt(v[0], v[1], v[2]);
 								if (validType(b)) {
 									byte dp = 15;
@@ -124,6 +126,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 						if (time >= timeOff && time <= timeOn) {
 							for (int k = lz.getLightBlocks().size() - 1; k >= 0; k--) {
 								Integer[] v = lz.getLightBlocks().get(k);
+								if (!w.isChunkLoaded(v[0] >> 4, v[2] >> 4)) continue;
 								Block b = w.getBlockAt(v[0], v[1], v[2]);
 								if (validType(b)) {
 									byte dp = 0;
@@ -143,6 +146,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 						} else {
 							for (int k = lz.getLightBlocks().size() - 1; k >= 0; k--) {
 								Integer[] v = lz.getLightBlocks().get(k);
+								if (!w.isChunkLoaded(v[0] >> 4, v[2] >> 4)) continue;
 								Block b = w.getBlockAt(v[0], v[1], v[2]);
 								if (validType(b)) {
 									byte dp = 15;
@@ -166,7 +170,7 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 
 			}
 
-		}, 1, 1);
+		});
 	}
 
 	public boolean validType(Block b) {
@@ -180,19 +184,17 @@ public class TsLight extends JavaPlugin implements org.bukkit.event.Listener {
 	}
 
 	public void setLightLevel(Block block, byte level) {
-		if (block.getLightLevel() == level) {
-			return;
+		if (block.getBlockData() instanceof Light light) {
+			if (light.getLevel() == level) return;
+			light.setLevel(level);
+			block.setBlockData(light, false);
+		} else if (block.getBlockData() instanceof Lightable lightable) {
+			if (lightable.isLit() == (level != 0)) return;
+			lightable.setLit(level != 0);
+			block.setBlockData(lightable, false);
 		}
-		Bukkit.getScheduler().runTask(this, () -> {
-			if (block.getBlockData() instanceof Light light) {
-				light.setLevel(level);
-				block.setBlockData(light, false);
-			} else if (block.getBlockData() instanceof Lightable lightable) {
-				lightable.setLit(level != 0);
-				block.setBlockData(lightable, false);
-			}
-		});
 	}
+
 
 	@Override
 	public void onDisable() {
