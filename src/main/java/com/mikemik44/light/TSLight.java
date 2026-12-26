@@ -57,7 +57,8 @@ public class TSLight extends JavaPlugin implements Listener {
 		loadLightZones();
 		getServer().getPluginManager().registerEvents(this, this);
 		getCommand("tslight").setExecutor(new TSLightCommand(this));
-		Bukkit.getScheduler().scheduleAsyncRepeatingTask(this, () -> {
+		// Once a second is enough for day and night, and blocks may only be changed on the main thread
+		new RealTimer(this).every(1000, () -> {
 			if (allLightZones.isEmpty()) {
 				return;
 			}
@@ -78,7 +79,7 @@ public class TSLight extends JavaPlugin implements Listener {
 				if(w == null) {
 					long time = System.currentTimeMillis();
 					long last = missingWorldWarning.getOrDefault(lz.getWorldName(), 0L);
-					if(last - time < 1_800_000L)
+					if(time - last < 1_800_000L)
 						continue;
 					missingWorldWarning.put(lz.getWorldName(), time);
 					getLogger().warning("World '%s' not found! (LZ#%s)".formatted(lz.getWorldName(), lz.getId()));
@@ -98,12 +99,14 @@ public class TSLight extends JavaPlugin implements Listener {
 
 			}
 
-		}, 1, 1);
+		});
 	}
 
 	private void runLightUpdate(final LightZone lz, final World w, final boolean isOnMode) {
 		for (int k = lz.getLightBlocks().size() - 1; k >= 0; k--) {
 			LightBlock v = lz.getLightBlocks().get(k);
+			// nobody sees it there; it is set once somebody comes near
+			if (!w.isChunkLoaded(v.x >> 4, v.z >> 4)) continue;
 			Block b = w.getBlockAt(v.x, v.y, v.z);
 			if (validType(b)) {
 				setLightLevel(b, (byte) switch (lz.mode) {
